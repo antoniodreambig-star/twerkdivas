@@ -1,4 +1,5 @@
 'use client';
+import { signOut } from './signOut';
 import { useEffect, useState } from 'react';
 export default function JoinClient({ name, price, welcome, on, paid, canceled, status }) {
   const [err, setErr] = useState(''); const [busy, setBusy] = useState(!!paid);
@@ -6,7 +7,7 @@ export default function JoinClient({ name, price, welcome, on, paid, canceled, s
     for (let i = 0; i < 4; i++) { const r = await fetch('/api/billing/sync', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ session: paid }) }); const j = await r.json().catch(() => ({})); if (j.active) { window.location.href = '/app'; return; } if (!r.ok) { setErr(j.error || 'Could not confirm payment'); break; } await new Promise((s) => setTimeout(s, 1500)); }
     setBusy(false); })(); }, [paid]);
   async function pay() { setErr(''); setBusy(true); const r = await fetch('/api/billing/checkout', { method: 'POST' }); const j = await r.json().catch(() => ({})); if (j.url) window.location.href = j.url; else { setErr(j.error || 'Could not start checkout'); setBusy(false); } }
-  async function out() { await fetch('/api/auth/logout', { method: 'POST' }); window.location.href = '/'; }
+  const out = signOut;
   return (<div className="wrap"><div className="authbox card pop" style={{ textAlign: 'center' }}><img src="/logo-sm.png" alt="Cakes and Core Twerk Fitness" />
     <h1 style={{ fontSize: 26 }}>Hi {name.split(' ')[0]}, one last step</h1><p className="mute">{welcome}</p>
     <div className="price" style={{ margin: "12px 0" }}>{price || 'Monthly membership'}</div><p className="small mute">Billed monthly. Cancel any time.</p>

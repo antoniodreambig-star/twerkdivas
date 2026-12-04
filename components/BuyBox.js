@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
-export default function BuyBox({ classId, price, left, title, cancelHours = 48, packs = false }) {
-  const [f, setF] = useState({ name: '', email: '', qty: 1, agree: false, optIn: false, packCode: '' }); const [pack, setPack] = useState(false); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
+export default function BuyBox({ classId, price, left, title, cancelHours = 48, packs = false, me = null }) {
+  const [f, setF] = useState({ name: me?.name || '', email: me?.email || '', qty: 1, agree: false, optIn: false, packCode: '' }); const [pack, setPack] = useState(false); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
   const max = Math.min(6, left); const total = (price * f.qty) / 100;
   async function buy(e) {
     e.preventDefault(); setErr(''); setBusy(true);

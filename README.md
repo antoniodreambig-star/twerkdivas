@@ -40,3 +40,10 @@ Members-only app for Cakes and Core instructors: sign up, pay a monthly membersh
 - **Stripe Connect payouts**: instructors link their bank on the Earnings tab; ticket sales then split automatically (platform fee kept). Others are paid by hand and logged under Analytics > Instructor payouts.
 - **Class packs**, **waitlist**, **weekly recurring classes** (up to 12 weeks), **reviews and ratings** (request email sent a few hours after class), **email list** (opt-in at checkout, CSV export, unsubscribe link), **analytics**, **share previews**, **WordPress widget** (copy code in Settings), **certificates** (`/certificate/<id>`, verify at `/verify/<code>`), **camera check-in**, and **daily backups** (`/api/cron/daily`, scheduled in vercel.json at 09:00 UTC; requires CRON_SECRET).
 - Marketing emails you send yourself must include an unsubscribe link: `/unsubscribe?email=...&t=...` (token from `unsubToken`).
+
+## Students, instructors and one account with the website
+- Every new account is a **student**. Choosing "Instructor" files a request; the owner approves or declines it in Admin → Students. Approved instructors still need the monthly instructor membership (or a free pass).
+- The account lives in this app. cakesandcore.com (theme 1.8.0 or newer) signs people in from a short-lived signed token.
+- To switch on: set `CC_SSO_SECRET` (32+ random characters) and, if the website address is not `https://cakesandcore.com`, `SITE_URL` in the hosting settings; redeploy; then paste the same secret in the website's WP Admin → Membership → App sign-in. Without it, both sites sign in separately as before.
+- Training videos on the website: instructors in good standing watch free; students need a paid website membership once Stripe and a price are set there.
+- The header menu is read from the website (Appearance → Menus). The footer links are kept in `components/SiteChrome.js` and the theme's `footer.php`.
