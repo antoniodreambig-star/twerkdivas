@@ -351,3 +351,13 @@ a.tile{text-decoration:none}a.tile.t3,a.tile.t3:hover{color:#14060F}a.tile.t1,a.
 .sitelogin{color:#fff;letter-spacing:.06em;font:italic 800 1rem/1 var(--cond);text-transform:uppercase;text-decoration:none;margin-right:14px;white-space:nowrap}
 .siteactions{white-space:nowrap}
 .sitenav-cta .sitelogin{display:block;text-align:center;margin:0 0 12px}
+.titlepick{grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}
+.titlepick legend{grid-column:1/-1}
+/* "The Cake Vault" is a long menu label: same wider, tighter header as the website. */
+@media(min-width:1241px){
+  .sitebar{width:min(1440px,100% - 40px);gap:12px}
+  .sitenav ul{gap:0}
+  .sitenav a{font-size:1rem;padding:10px 7px;letter-spacing:.02em}
+  .siteactions .sitebtn{padding:10px 14px;letter-spacing:.02em}
+  .siteactions .sitelogin{margin-right:8px}
+}
