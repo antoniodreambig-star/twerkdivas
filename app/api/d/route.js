@@ -1,4 +1,6 @@
 export const dynamic = 'force-dynamic';
+import { isInstructor, isStudent, hasLiveSub } from '@/lib/roles';
+import { tellApplicant } from '@/lib/applications';
 import { NextResponse } from 'next/server';
 import * as db from '@/lib/db';
 import { currentUser, hasAccess, hashPassword, safeUser } from '@/lib/auth';
@@ -66,7 +68,7 @@ export async function POST(req) {
           await db.del('programs', pid); break; }
         // ----- certifications (one per program) -----
         case 'cert.grant': {
-          const t = await db.get('users', str(b.userId, 60)); if (!t) throw new Error('Pick an instructor');
+          const t = await db.get('users', str(b.userId, 60)); if (!t || !isInstructor(t)) throw new Error('Pick an instructor');
           const prog = await db.get('programs', str(b.programId, 60)); if (!prog) throw new Error('Unknown certification'); if (prog.cert === false) throw new Error('Turn this certification back on first');
           const mine = (await db.list('submissions')).filter((x) => x.userId === t.id && x.programId === prog.id);
           if (mine.some((x) => x.status === 'approved')) throw new Error(`${t.name} is already certified in ${prog.title}`);
@@ -111,16 +113,22 @@ export async function POST(req) {
           for (const pid of Array.isArray(b.certified) ? b.certified.slice(0, 20) : []) { const cp = await db.get('programs', str(pid, 60)); if (!cp || cp.cert === false) continue; const sid = `sub-${db.uid()}`; await db.put('submissions', sid, { id: sid, userId: id, programId: pid, url: '', note: 'Certified by admin', status: 'approved', createdAt: now, reviewedAt: now, feedback: '' }); }
           break; }
         case 'member.update': {
-          const t = await db.get('users', str(b.id, 60)); if (!t) throw new Error('Unknown member'); if (t.id === u.id && (b.suspended || b.role === 'member')) throw new Error('You cannot lock yourself out');
-          if ('comp' in b) t.comp = !!b.comp; if ('suspended' in b) t.suspended = !!b.suspended; if (b.role === 'admin' || b.role === 'member') t.role = b.role;
+          const t = await db.get('users', str(b.id, 60)); if (!t) throw new Error('Unknown member'); if (t.id === u.id && (b.suspended || b.role === 'member' || b.role === 'student')) throw new Error('You cannot lock yourself out');
+          if (b.role === 'student' && hasLiveSub(t)) throw new Error('They are still paying the instructor membership. Cancel it in Stripe first, then change their account type.');
+          if ('comp' in b) t.comp = !!b.comp; if ('suspended' in b) t.suspended = !!b.suspended; if (['admin', 'member', 'student'].includes(b.role)) { t.role = b.role; delete t.apply; if (b.role === 'student') t.comp = false; }
           if ('photoData' in b) t.photo = await savePhoto(t.id, b.photoData);
           if (b.password) { if (String(b.password).length < 8) throw new Error('Use at least 8 characters'); t.hash = hashPassword(String(b.password)); t.sessionsAfter = Date.now(); }
           await db.put('users', t.id, t); break; }
+        case 'member.application': {
+          const t = await db.get('users', str(b.id, 60)); if (!t || !isStudent(t) || t.apply?.status !== 'pending') throw new Error('That request is no longer waiting');
+          const yes = b.decision === 'approve';
+          if (yes) { t.role = 'member'; delete t.apply; t.approvedAt = now; } else t.apply = { ...t.apply, status: 'declined', decidedAt: now };
+          await db.put('users', t.id, t); await tellApplicant(req, t, yes); break; }
         case 'reply.send': { const t = str(b.text, 2000); if (!t || !b.userId) throw new Error('Write a reply'); await db.put('messages', `msg-${db.uid()}`, { id: `msg-${db.uid()}`, userId: b.userId, from: 'admin', text: t, createdAt: now, read: false }); for (const m of (await db.list('messages')).filter((x) => x.userId === b.userId && x.from === 'member' && !x.read)) await db.put('messages', m.id, { ...m, read: true }); break; }
         case 'settings.save': { const cur = await settings(); await db.put('settings', 'app', { id: 'app', ...cur, price: str(b.price, 60), welcome: str(b.welcome, 400), agreement: str(b.agreement, 5000), prereqs: str(b.prereqs, 300), feePct: Math.min(100, Math.max(0, Number(b.feePct) || 0)), contactEmail: str(b.contactEmail, 120), cancelHours: Math.min(720, Math.max(0, Math.floor(Number(b.cancelHours ?? cur.cancelHours ?? 48)))), terms: str(b.terms ?? cur.terms, 20000), privacy: str(b.privacy ?? cur.privacy, 20000), refundPolicy: str(b.refundPolicy ?? cur.refundPolicy, 20000), waiver: str(b.waiver ?? cur.waiver, 20000),
           packs: Array.isArray(b.packs) ? b.packs.slice(0, 6).map((p, i) => ({ id: str(p.id, 30) || `pk${i + 1}`, name: str(p.name, 60), credits: Math.floor(Number(p.credits)), price: Math.round((Number(p.price) || 0) * 100) })).filter((p) => { if (!p.name) return false; if (!(p.credits >= 2 && p.credits <= 50)) throw new Error(`Pack "${p.name}" needs 2 to 50 classes`); if (!(p.price >= 100 && p.price <= 100000)) throw new Error(`Pack "${p.name}" needs a price from $1 to $1,000`); return true; }) : (cur.packs || []) }); break; }
         case 'rating.hide': { const r = await db.get('reviews', str(b.id, 80)); if (r) await db.put('reviews', r.id, { ...r, hidden: b.hidden !== false }); break; }
-        case 'payout.record': { const ins = await db.get('users', str(b.userId, 60)); if (!ins) throw new Error('Unknown instructor'); const cents = Math.round((Number(b.amount) || 0) * 100); if (!(cents > 0 && cents <= 10000000)) throw new Error('Enter the amount you paid out'); const id = `pay-${db.uid()}`; await db.put('payouts', id, { id, userId: ins.id, amount: cents, method: str(b.method, 40), note: str(b.note, 200), at: now }); break; }
+        case 'payout.record': { const ins = await db.get('users', str(b.userId, 60)); if (!ins || !isInstructor(ins)) throw new Error('Unknown instructor'); const cents = Math.round((Number(b.amount) || 0) * 100); if (!(cents > 0 && cents <= 10000000)) throw new Error('Enter the amount you paid out'); const id = `pay-${db.uid()}`; await db.put('payouts', id, { id, userId: ins.id, amount: cents, method: str(b.method, 40), note: str(b.note, 200), at: now }); break; }
         case 'payout.del': await db.del('payouts', str(b.id, 60)); break;
         case 'backup.run': out.backup = await runBackup({ email: b.email !== false }); break;
         case 'audience.unsub': await unsubscribe(str(b.email, 120)); break;
@@ -205,7 +213,7 @@ export async function POST(req) {
           const id = b.id || `cls-pop-${db.uid()}`; const old = b.id ? await db.get('classes', id) : null; if (b.id && !old?.popup) throw new Error('Unknown pop-up event');
           // Any member can run a pop-up; they teach it themselves. Admins can pick any instructor and edit anyone's.
           if (old && !admin && old.userId !== u.id) throw new Error('That is not your pop-up event'); if (old?.canceled) throw new Error('This event was canceled');
-          const title = str(b.title, 100); if (!title) throw new Error('Name the event'); const ins = admin ? await db.get('users', str(b.instructorId, 60)) : u; if (!ins || ins.suspended) throw new Error('Choose the instructor from the list');
+          const title = str(b.title, 100); if (!title) throw new Error('Name the event'); const ins = admin ? await db.get('users', str(b.instructorId, 60)) : u; if (!ins || ins.suspended || !isInstructor(ins)) throw new Error('Choose the instructor from the list');
           const vname = str(b.venueName, 100), address = str(b.address, 160), city = str(b.city, 60), st = String(b.state || '').toUpperCase(); if (!vname) throw new Error('Add the location name'); if (!address) throw new Error('Add the street address'); if (!city) throw new Error('Add the city'); if (!STATES[st]) throw new Error('Pick a state');
           const cap = Math.floor(Number(b.capacity)); if (!(cap >= 1 && cap <= 5000)) throw new Error('Set the capacity (1 to 5,000)');
           const LOCAL = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/; if (!LOCAL.test(String(b.start || ''))) throw new Error('Pick the date and start time'); if (b.end && !LOCAL.test(String(b.end))) throw new Error('Pick a valid end time');

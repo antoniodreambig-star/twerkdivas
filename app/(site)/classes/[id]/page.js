@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import BuyBox from '@/components/BuyBox';
+import { currentUser } from '@/lib/auth';
 import WaitlistForm from '@/components/WaitlistForm';
 import { settings } from '@/lib/data';
 import { money } from '@/components/ClassCard';
@@ -12,7 +13,7 @@ export const dynamic = 'force-dynamic';
 export async function generateMetadata({ params }) { const c = await classPage(params.id); if (!c) return { title: 'Class' }; const d = `${fmtWhen(c.start, c.tz, true)} with ${c.instructor}${c.venueFull ? ` at ${c.venueFull.name}, ${c.venueFull.city}` : ' (online)'}`; return { title: `${c.title} · Cakes and Core`, description: d, openGraph: { title: c.title, description: d, type: 'website' }, twitter: { card: 'summary_large_image', title: c.title, description: d } }; }
 export default async function Page({ params, searchParams }) {
   const c = await classPage(params.id); if (!c) notFound(); const v = c.venueFull;
-  const closed = c.canceled || !c.open; const out = c.left <= 0; const set = await settings();
+  const viewer = await currentUser().catch(() => null); const closed = c.canceled || !c.open; const out = c.left <= 0; const set = await settings();
   const ld = { '@context': 'https://schema.org', '@type': 'Event', name: c.title, startDate: c.start, ...(c.end ? { endDate: c.end } : {}), eventAttendanceMode: c.mode === 'online' ? 'https://schema.org/OnlineEventAttendanceMode' : 'https://schema.org/OfflineEventAttendanceMode', location: v ? { '@type': 'Place', name: v.name, address: `${v.address}, ${v.city}, ${v.state}` } : { '@type': 'VirtualLocation', url: `/classes/${c.id}` }, offers: { '@type': 'Offer', price: (c.price / 100).toFixed(2), priceCurrency: 'USD', availability: out ? 'https://schema.org/SoldOut' : 'https://schema.org/InStock' }, performer: { '@type': 'Person', name: c.instructor } };
   return (<><p className="small"><Link href="/classes">← All classes</Link></p><script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(ld).replace(/</g, '\\u003c') }} />
     <div className="two"><div>
@@ -28,5 +29,5 @@ export default async function Page({ params, searchParams }) {
       : closed ? <div className="card"><b>{c.canceled ? 'This class was canceled.' : 'Ticket sales have closed.'}</b><p className="mute small">Take a look at other classes.</p><Link className="btn primary" href="/classes">Browse classes</Link></div>
       : out ? <><WaitlistForm classId={c.id} /><p className="small mute" style={{ marginTop: 12 }}><Link href="/classes">Browse other classes</Link></p></>
       : <><div className="card" style={{ marginBottom: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}><span className="price" style={{ fontSize: 44 }}>{money(c.price)}</span><span className={c.left <= 5 ? 'low small' : 'mute small'}>{c.left <= 5 ? `Only ${c.left} left` : `${c.left} of ${c.cap} spots left`}</span></div>
-        {searchParams?.canceled && <div className="err">Payment was canceled. You have not been charged.</div>}<BuyBox classId={c.id} price={c.price} left={c.left} title={c.title} cancelHours={set.cancelHours ?? 48} packs={(set.packs || []).length > 0} /></>}</aside></div></>);
+        {searchParams?.canceled && <div className="err">Payment was canceled. You have not been charged.</div>}<BuyBox classId={c.id} price={c.price} left={c.left} title={c.title} cancelHours={set.cancelHours ?? 48} packs={(set.packs || []).length > 0} me={viewer ? { name: viewer.name, email: viewer.email } : null} /></>}</aside></div></>);
 }

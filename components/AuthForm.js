@@ -1,28 +1,35 @@
 'use client';
 import { useState } from 'react';
 import Link from 'next/link';
-export default function AuthForm({ mode, agreement }) {
-  const signup = mode === 'signup'; const [f, setF] = useState({ name: '', email: '', password: '', city: '', agree: false }); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
+export default function AuthForm({ mode, agreement, next = '', type = 'student' }) {
+  const signup = mode === 'signup'; const [f, setF] = useState({ name: '', email: '', password: '', city: '', agree: false, type }); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
+  const teaching = f.type === 'instructor';
+  const q = next ? `?next=${encodeURIComponent(next)}` : '';
   async function go(e) {
     e.preventDefault(); setErr(''); setBusy(true);
-    const r = await fetch(`/api/auth/${mode}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(f) }); const j = await r.json().catch(() => ({}));
+    const r = await fetch(`/api/auth/${mode}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...f, next }) }); const j = await r.json().catch(() => ({}));
     if (!r.ok) { setErr(j.error || 'Something went wrong'); setBusy(false); return; }
-    window.location.href = '/app';
+    window.location.href = j.go || '/account';
   }
-  return (<div className="wrap"><div className="authbox card pop"><Link href="/"><img src="/logo-sm.png" alt="Cakes and Core Twerk Fitness" /></Link>
-    <h1 style={{ fontSize: 26, textAlign: 'center', marginBottom: 6 }}>{signup ? 'Become an instructor' : 'Welcome back'}</h1>
+  return (<div className="wrap"><div className="authbox card pop">
+    <h1 style={{ fontSize: 26, textAlign: 'center', marginBottom: 6 }}>{signup ? 'Create your account' : 'Welcome back'}</h1>
+    <p className="small mute" style={{ textAlign: 'center', marginTop: 0 }}>One account for class tickets, training videos and teaching.</p>
     <form onSubmit={go}>
-      {signup && <><label>Full name</label><input value={f.name} onChange={set('name')} required autoComplete="name" /></>}
+      {signup && <>
+        <fieldset className="typepick"><legend>I am joining as</legend>
+          {[['student', 'Student', 'Book classes and watch training videos'], ['instructor', 'Instructor', 'Ask to teach Cakes and Core. We approve each request']].map(([v, l, d]) =>
+            <label key={v} className={f.type === v ? 'on' : undefined}><input type="radio" name="type" value={v} checked={f.type === v} onChange={set('type')} /><span><b>{l}</b><small>{d}</small></span></label>)}
+        </fieldset>
+        <label>Full name</label><input value={f.name} onChange={set('name')} required autoComplete="name" /></>}
       <label>Email</label><input type="email" value={f.email} onChange={set('email')} required autoComplete="email" />
       <label>Password{signup && ' (8+ characters)'}</label><input type="password" value={f.password} onChange={set('password')} required minLength={signup ? 8 : 1} autoComplete={signup ? 'new-password' : 'current-password'} />
-      {signup && <><label>City</label><input value={f.city} onChange={set('city')} placeholder="Killeen, Denver, Austin..." />
-        <label>Instructor agreement</label><div className="small mute" style={{ maxHeight: 130, overflow: 'auto', border: '2px solid var(--line)', borderRadius: 12, padding: 10 }}>{agreement}</div>
-        <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', color: 'var(--ink)' }}><input type="checkbox" checked={f.agree} onChange={set('agree')} /> I have read and accept the instructor agreement</label></>}
+      {signup && teaching && <><label>City</label><input value={f.city} onChange={set('city')} placeholder="Killeen, Denver, Austin..." />
+        <label>Instructor agreement</label><div className="small mute agreebox">{agreement}</div></>}
+      {signup && <label className="agreeline"><input type="checkbox" checked={f.agree} onChange={set('agree')} required /> <span>{teaching ? 'I have read and accept the instructor agreement and the ' : 'I accept the '}<a href="/terms" target="_blank">terms</a> and <a href="/privacy" target="_blank">privacy policy</a></span></label>}
       {err && <div className="err">{err}</div>}
-      <button className="btn primary" style={{ width: '100%', marginTop: 16 }} disabled={busy}>{busy ? 'One moment...' : signup ? 'Create my account' : 'Sign in'}</button>
+      <button className="btn primary" style={{ width: '100%', marginTop: 16 }} disabled={busy}>{busy ? 'One moment...' : signup ? (teaching ? 'Create account and ask to teach' : 'Create my account') : 'Sign in'}</button>
     </form>
-    <p className="small mute" style={{ textAlign: 'center', marginTop: 14 }}>{signup ? <>Already an instructor? <Link href="/login">Sign in</Link></> : <>New here? <Link href="/signup">Create an account</Link> · <Link href="/forgot">Forgot password?</Link></>}</p>
-    <p className="small mute" style={{ textAlign: 'center', marginTop: 6 }}><a href="https://cakesandcore.com/">← Back to cakesandcore.com</a></p>
+    <p className="small mute" style={{ textAlign: 'center', marginTop: 14 }}>{signup ? <>Already have an account? <Link href={`/login${q}`}>Sign in</Link></> : <>New here? <Link href={`/signup${q}`}>Create an account</Link> · <Link href="/forgot">Forgot password?</Link></>}</p>
   </div></div>);
 }

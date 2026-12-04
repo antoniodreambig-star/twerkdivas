@@ -1,4 +1,5 @@
 'use client';
+import { signOut } from './signOut';
 import Avatar, { shrinkPhoto } from './Avatar';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Player from './Player';
@@ -16,7 +17,7 @@ export default function MemberApp({ isAdmin }) {
   const [d, setD] = useState(null); const [tab, setTab] = useState('home'); const [fatal, setFatal] = useState('');
   const load = useCallback(async () => { const r = await fetch('/api/d?view=member'); const j = await r.json().catch(() => ({})); if (r.status === 401) location.href = '/login'; else if (r.status === 402) location.href = '/join'; else if (!r.ok) setFatal(j.error || 'Could not load'); else setD(j); }, []);
   useEffect(() => { load(); }, [load]);
-  const out = async () => { await fetch('/api/auth/logout', { method: 'POST' }); location.href = '/'; };
+  const out = signOut;
   if (fatal) return <div className="main"><div className="err">{fatal}</div></div>;
   if (!d) return <div className="main mute">Loading...</div>;
   const unread = d.messages.filter((m) => m.from === 'admin' && !m.read).length;
