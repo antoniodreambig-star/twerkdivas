@@ -11,5 +11,7 @@ export async function POST(req) {
   if (!t) return NextResponse.json({ error: 'The secret does not match' }, { status: 401 });
   const u = t.uid ? await db.get('users', String(t.uid)) : null;
   if (!u) return NextResponse.json({ ok: true, exists: false, site: siteUrl() });
+  // The website also says whether they hold a paid Cake Vault membership, so the app can call them a Vault Babe.
+  if (typeof t.vault === 'boolean' && t.vault !== !!u.vault) await db.put('users', u.id, { ...u, vault: t.vault });
   return NextResponse.json({ ok: true, exists: true, site: siteUrl(), suspended: !!u.suspended, type: typeOf(u), videos: instructorActive(u) });
 }

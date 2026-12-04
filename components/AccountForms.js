@@ -1,18 +1,28 @@
 'use client';
 import { useState } from 'react';
 import { signOut } from './signOut';
+import TitlePick from './TitlePick';
 
 const post = async (body) => { const r = await fetch('/api/account', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); const j = await r.json().catch(() => ({})); return r.ok ? {} : { error: j.error || 'Something went wrong' }; };
 
 export function TeachForm({ agreement, city: start, declined }) {
-  const [city, setCity] = useState(start); const [agree, setAgree] = useState(false); const [err, setErr] = useState('');
-  async function go(e) { e.preventDefault(); const r = await post({ op: 'teach', city, agree }); if (r.error) setErr(r.error); else window.location.reload(); }
+  const [city, setCity] = useState(start); const [title, setTitle] = useState(''); const [agree, setAgree] = useState(false); const [err, setErr] = useState('');
+  async function go(e) { e.preventDefault(); const r = await post({ op: 'teach', city, agree, title }); if (r.error) setErr(r.error); else window.location.reload(); }
   return (<form className="card" style={{ maxWidth: 560 }} onSubmit={go}>
     <p style={{ marginTop: 0 }}>{declined ? 'Your last request was not approved. You are welcome to ask again.' : 'Want to teach our routines? Ask here. We approve each instructor, then you start the instructor membership.'}</p>
+    <TitlePick value={title} onChange={setTitle} />
     <label>City</label><input value={city} onChange={(e) => setCity(e.target.value)} placeholder="Killeen, Denver, Austin..." />
     <label>Instructor agreement</label><div className="small mute agreebox">{agreement}</div>
     <label className="agreeline"><input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} required /> <span>I have read and accept the instructor agreement</span></label>
     {err && <div className="err">{err}</div>}<button className="btn primary" style={{ marginTop: 14 }}>Ask to teach</button></form>);
+}
+
+// Instructors who joined before titles existed pick one here.
+export function PickTitle() {
+  const [title, setTitle] = useState(''); const [err, setErr] = useState('');
+  async function go(e) { e.preventDefault(); const r = await post({ op: 'title', title }); if (r.error) setErr(r.error); else window.location.reload(); }
+  return (<form className="card" style={{ maxWidth: 560, marginBottom: 12 }} onSubmit={go}><TitlePick value={title} onChange={setTitle} legend="One thing to finish: are you female or male?" />
+    {err && <div className="err">{err}</div>}<button className="btn primary" style={{ marginTop: 12 }}>Save</button></form>);
 }
 
 export function ConfirmEmail({ email, on }) {

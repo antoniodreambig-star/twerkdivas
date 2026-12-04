@@ -8,6 +8,7 @@ import { AGREEMENT_VERSION, isEmail } from '@/lib/rules';
 import { memberView, adminView, settings } from '@/lib/data';
 import { cleanUrl, cleanVideoRef } from '@/lib/video';
 import { str } from '@/lib/rules';
+import { isTitle, CHOOSE_TITLE } from '@/lib/names';
 import { STATES, slugify, STATE_TZ, TZ_OPTIONS, DEFAULT_TZ } from '@/lib/us';
 import { zonedToUtcISO, utcToZonedInput } from '@/lib/tz';
 import { snapshot, availability, slot, refundOrder, cancelClass, maskEmail } from '@/lib/tickets';
@@ -106,16 +107,17 @@ export async function POST(req) {
         case 'resource.del': await db.del('resources', str(b.id, 60)); break;
         case 'member.create': {
           const name = str(b.name, 80), email = str(b.email, 120).toLowerCase(), pw = String(b.password || '');
-          if (!name) throw new Error('Add their name'); if (!isEmail(email)) throw new Error('Enter a valid email'); if (pw.length < 8) throw new Error('Give them a temporary password of at least 8 characters');
+          if (!name) throw new Error('Add their name'); if (!isEmail(email)) throw new Error('Enter a valid email'); if (pw.length < 8) throw new Error('Give them a temporary password of at least 8 characters'); if (!isTitle(b.title)) throw new Error(CHOOSE_TITLE);
           if ((await db.list('users')).some((x) => x.email === email)) throw new Error('That email already has an account');
           const id = `u-${db.uid()}`;
-          await db.put('users', id, { id, email, name, role: 'member', hash: hashPassword(pw), city: str(b.city, 60), phone: str(b.phone, 30), comp: !!b.comp, createdAt: now, addedByAdmin: true, ...(b.agreed ? { agreedAt: now, agreedVersion: AGREEMENT_VERSION } : {}) });
+          await db.put('users', id, { id, email, name, role: 'member', title: b.title, hash: hashPassword(pw), city: str(b.city, 60), phone: str(b.phone, 30), comp: !!b.comp, createdAt: now, addedByAdmin: true, ...(b.agreed ? { agreedAt: now, agreedVersion: AGREEMENT_VERSION } : {}) });
           for (const pid of Array.isArray(b.certified) ? b.certified.slice(0, 20) : []) { const cp = await db.get('programs', str(pid, 60)); if (!cp || cp.cert === false) continue; const sid = `sub-${db.uid()}`; await db.put('submissions', sid, { id: sid, userId: id, programId: pid, url: '', note: 'Certified by admin', status: 'approved', createdAt: now, reviewedAt: now, feedback: '' }); }
           break; }
         case 'member.update': {
           const t = await db.get('users', str(b.id, 60)); if (!t) throw new Error('Unknown member'); if (t.id === u.id && (b.suspended || b.role === 'member' || b.role === 'student')) throw new Error('You cannot lock yourself out');
           if (b.role === 'student' && hasLiveSub(t)) throw new Error('They are still paying the instructor membership. Cancel it in Stripe first, then change their account type.');
           if ('comp' in b) t.comp = !!b.comp; if ('suspended' in b) t.suspended = !!b.suspended; if (['admin', 'member', 'student'].includes(b.role)) { t.role = b.role; delete t.apply; if (b.role === 'student') t.comp = false; }
+          if ('title' in b) t.title = isTitle(b.title) ? b.title : '';
           if ('photoData' in b) t.photo = await savePhoto(t.id, b.photoData);
           if (b.password) { if (String(b.password).length < 8) throw new Error('Use at least 8 characters'); t.hash = hashPassword(String(b.password)); t.sessionsAfter = Date.now(); }
           await db.put('users', t.id, t); break; }
@@ -167,7 +169,7 @@ export async function POST(req) {
       case 'photo': { await db.put('users', u.id, { ...u, photo: await savePhoto(u.id, b.data) }); break; }
       case 'profile': {
         const cpr = b.cprUrl !== undefined ? url(b.cprUrl, 'The CPR/AED link') : u.cpr?.url || ''; const n = str(b.name, 80); if (!n) throw new Error('Add your name');
-        await db.put('users', u.id, { ...u, name: n, bio: str(b.bio, 800), photo: b.photo === undefined || b.photo === u.photo ? (u.photo || '') : url(b.photo, 'The photo link'), city: str(b.city, 60), phone: str(b.phone, 30), listed: b.listed !== false, instagram: str(b.instagram, 60).replace(/^@/, ''), tiktok: str(b.tiktok, 60).replace(/^@/, ''), website: url(b.website, 'Your website link'), specialties: str(b.specialties, 200), cities: str(b.cities, 200), cpr: cpr ? { url: cpr, at: u.cpr?.url === cpr ? u.cpr.at : now } : null }); break; }
+        await db.put('users', u.id, { ...u, name: n, bio: str(b.bio, 800), photo: b.photo === undefined || b.photo === u.photo ? (u.photo || '') : url(b.photo, 'The photo link'), city: str(b.city, 60), phone: str(b.phone, 30), listed: b.listed !== false, instagram: str(b.instagram, 60).replace(/^@/, ''), tiktok: str(b.tiktok, 60).replace(/^@/, ''), website: url(b.website, 'Your website link'), specialties: str(b.specialties, 200), cities: str(b.cities, 200), title: isTitle(b.title) ? b.title : u.title || '', cpr: cpr ? { url: cpr, at: u.cpr?.url === cpr ? u.cpr.at : now } : null }); break; }
       case 'class.save': {
         const id = b.id || `cls-${db.uid()}`; const old = b.id ? await db.get('classes', id) : null; if (old && old.userId !== u.id) throw new Error('That is not your class'); if (old?.popup) throw new Error('Pop-up events are managed by Cakes and Core'); if (old?.canceled) throw new Error('This class was canceled');
         const title = str(b.title, 100); if (!title) throw new Error('Name the class'); const mode = b.mode === 'online' ? 'online' : 'in-person';
